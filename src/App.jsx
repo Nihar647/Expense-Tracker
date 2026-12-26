@@ -22,7 +22,9 @@ import {
   RefreshCw,
   Sliders,
   Sun,
-  Moon
+  Moon,
+  Monitor,
+  Smartphone
 } from 'lucide-react';
 
 const CATEGORIES = [
@@ -66,6 +68,34 @@ export default function App() {
   const toggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
+
+  // View Mode State ('desktop' | 'phone')
+  const [viewMode, setViewMode] = useState(() => {
+    const saved = localStorage.getItem('spendwise_view_mode');
+    if (saved === 'desktop' || saved === 'phone') return saved;
+    return typeof window !== 'undefined' && window.innerWidth <= 768 ? 'phone' : 'desktop';
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-view', viewMode);
+    localStorage.setItem('spendwise_view_mode', viewMode);
+  }, [viewMode]);
+
+  const toggleViewMode = () => {
+    setViewMode((prev) => (prev === 'desktop' ? 'phone' : 'desktop'));
+  };
+
+  const renderViewToggleButton = () => (
+    <button
+      type="button"
+      onClick={toggleViewMode}
+      className="view-toggle-btn"
+      title={viewMode === 'desktop' ? 'Switch to Phone Site UI' : 'Switch to Desktop Site UI'}
+    >
+      {viewMode === 'desktop' ? <Smartphone size={15} /> : <Monitor size={15} />}
+      <span>{viewMode === 'desktop' ? 'Phone Site' : 'Desktop Site'}</span>
+    </button>
+  );
 
   // Authentication State
   const [currentUser, setCurrentUser] = useState(() => {
@@ -454,16 +484,17 @@ const handleDeleteTransaction = (id) => {
   // If not logged in, render authentication view
   if (!currentUser) {
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
-        {/* Top Right Theme Toggle */}
-        <div style={{ position: 'absolute', top: '1.5rem', right: '1.5rem' }}>
+      <div className="auth-shell">
+        {/* Top Utility Bar: View Mode & Theme Toggles */}
+        <div className="auth-topbar">
+          {renderViewToggleButton()}
           <button onClick={toggleTheme} className="theme-toggle-btn">
-            {theme === 'dark' ? <Sun size={18} color="#f59e0b" /> : <Moon size={18} color="#6366f1" />}
+            {theme === 'dark' ? <Sun size={16} color="#f59e0b" /> : <Moon size={16} color="#6366f1" />}
             <span>{theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
           </button>
         </div>
 
-        <div className="glass-card animate-fade-in" style={{ maxWidth: '440px', width: '100%', padding: '2.5rem 2rem' }}>
+        <div className="glass-card animate-fade-in auth-card">
           <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
             <div style={{
               width: '64px', height: '64px', borderRadius: '20px',
@@ -649,33 +680,48 @@ const handleDeleteTransaction = (id) => {
 
   // Dashboard Application View
   return (
-    <div style={{ minHeight: '100vh', padding: '1.5rem', maxWidth: '1280px', margin: '0 auto' }}>
+    <div className="desktop-scroll-wrapper">
+    <div className="app-shell">
       {/* Top Navbar */}
-      <header className="glass-card animate-fade-in" style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '1rem 1.5rem', marginBottom: '2rem'
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
-          <div style={{
-            width: '42px', height: '42px', borderRadius: '12px',
-            background: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 14px rgba(99,102,241,0.4)'
-          }}>
-            <Wallet size={22} color="#fff" />
+      <header className="glass-card animate-fade-in app-header">
+        <div className="header-top-group">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <div style={{
+              width: '40px', height: '40px', borderRadius: '12px',
+              background: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 14px rgba(99,102,241,0.4)',
+              flexShrink: 0
+            }}>
+              <Wallet size={20} color="#fff" />
+            </div>
+            <div>
+              <h2 style={{ fontSize: '1.2rem', fontWeight: 800, lineHeight: 1.1 }}>SpendWise</h2>
+              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Expense Tracking & Budget Control</span>
+            </div>
           </div>
-          <div>
-            <h2 style={{ fontSize: '1.25rem', fontWeight: 800, lineHeight: 1 }}>SpendWise</h2>
-            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Expense Tracking & Budget Control</span>
-          </div>
+
+          {viewMode === 'phone' && (
+            <div className="header-utilities">
+              {renderViewToggleButton()}
+              <button onClick={toggleTheme} className="theme-toggle-btn" title="Toggle Light/Dark Theme">
+                {theme === 'dark' ? <Sun size={15} color="#f59e0b" /> : <Moon size={15} color="#6366f1" />}
+              </button>
+            </div>
+          )}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          {/* Theme Toggle Button */}
-          <button onClick={toggleTheme} className="theme-toggle-btn" title="Toggle Light/Dark Theme">
-            {theme === 'dark' ? <Sun size={18} color="#f59e0b" /> : <Moon size={18} color="#6366f1" />}
-            <span style={{ display: 'none', mdDisplay: 'inline' }}>{theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
-          </button>
+        <div className="header-actions">
+          {viewMode === 'desktop' && (
+            <>
+              {renderViewToggleButton()}
+              <button onClick={toggleTheme} className="theme-toggle-btn" title="Toggle Light/Dark Theme">
+                {theme === 'dark' ? <Sun size={16} color="#f59e0b" /> : <Moon size={16} color="#6366f1" />}
+                <span>{theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
+              </button>
+            </>
+          )}
 
-          <button onClick={() => setIsModalOpen(true)} className="btn-primary">
+          <button onClick={() => setIsModalOpen(true)} className="btn-primary btn-add-record">
             <Plus size={18} /> Add Record
           </button>
           <button onClick={exportCSV} className="btn-secondary" title="Export all transactions as CSV">
@@ -701,11 +747,9 @@ const handleDeleteTransaction = (id) => {
 
       {/* Budget Alert Notice if Triggered */}
       {isBudgetWarning && (
-        <div className="animate-fade-in" style={{
-          padding: '1rem 1.25rem', borderRadius: 'var(--radius-md)', marginBottom: '1.5rem',
+        <div className="animate-fade-in budget-alert" style={{
           background: isBudgetExceeded ? 'var(--color-expense-glow)' : 'var(--color-warning-glow)',
-          border: isBudgetExceeded ? '1px solid rgba(244, 63, 94, 0.4)' : '1px solid rgba(245, 158, 11, 0.4)',
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem'
+          border: isBudgetExceeded ? '1px solid rgba(244, 63, 94, 0.4)' : '1px solid rgba(245, 158, 11, 0.4)'
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
             <div style={{
@@ -744,78 +788,67 @@ const handleDeleteTransaction = (id) => {
     <button onClick={undoDelete} className="btn-primary" style={{ marginLeft: 'auto' }}>Undo</button>
   </div>
 )}
-      <div style={{
-        display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1.25rem', marginBottom: '2rem'
-      }}>
+      <div className="summary-grid">
         {/* Total Balance */}
-        <div className="glass-card" style={{ padding: '1.5rem', position: 'relative', overflow: 'hidden' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <div>
-              <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Net Balance</span>
-              <h3 style={{ fontSize: '1.8rem', fontWeight: 800, marginTop: '0.3rem', color: netBalance >= 0 ? 'var(--text-main)' : 'var(--color-expense)' }}>
+        <div className="glass-card kpi-card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+            <div style={{ minWidth: 0 }}>
+              <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Net Balance</span>
+              <h3 className="kpi-value" style={{ color: netBalance >= 0 ? 'var(--text-main)' : 'var(--color-expense)' }}>
                 {formatCurrency(netBalance)}
               </h3>
             </div>
-            <div style={{
-              width: '44px', height: '44px', borderRadius: '12px', background: 'rgba(99, 102, 241, 0.15)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent-primary)'
-            }}>
-              <DollarSign size={22} />
+            <div className="kpi-icon-box" style={{ background: 'rgba(99, 102, 241, 0.15)', color: 'var(--accent-primary)' }}>
+              <DollarSign size={20} />
             </div>
           </div>
-          <div style={{ fontSize: '0.8rem', color: 'var(--text-dim)', marginTop: '1rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-            <Sparkles size={14} color="var(--accent-primary)" /> Live balance computed
+          <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', marginTop: '0.85rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+            <Sparkles size={13} color="var(--accent-primary)" /> Live balance computed
           </div>
         </div>
 
         {/* Total Income */}
-        <div className="glass-card" style={{ padding: '1.5rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <div>
-              <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Total Income</span>
-              <h3 style={{ fontSize: '1.8rem', fontWeight: 800, marginTop: '0.3rem', color: 'var(--color-income)' }}>
+        <div className="glass-card kpi-card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+            <div style={{ minWidth: 0 }}>
+              <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Total Income</span>
+              <h3 className="kpi-value" style={{ color: 'var(--color-income)' }}>
                 {formatCurrency(totalIncome)}
               </h3>
             </div>
-            <div style={{
-              width: '44px', height: '44px', borderRadius: '12px', background: 'var(--color-income-glow)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-income)'
-            }}>
-              <ArrowUpRight size={24} />
+            <div className="kpi-icon-box" style={{ background: 'var(--color-income-glow)', color: 'var(--color-income)' }}>
+              <ArrowUpRight size={20} />
             </div>
           </div>
-          <div style={{ fontSize: '0.8rem', color: 'var(--color-income)', marginTop: '1rem', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-            <TrendingUp size={14} /> Recorded earnings
+          <div style={{ fontSize: '0.75rem', color: 'var(--color-income)', marginTop: '0.85rem', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+            <TrendingUp size={13} /> Recorded earnings
           </div>
         </div>
 
         {/* Total Expense */}
-        <div className="glass-card" style={{ padding: '1.5rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <div>
-              <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Total Expenses</span>
-              <h3 style={{ fontSize: '1.8rem', fontWeight: 800, marginTop: '0.3rem', color: 'var(--color-expense)' }}>
+        <div className="glass-card kpi-card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+            <div style={{ minWidth: 0 }}>
+              <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Total Expenses</span>
+              <h3 className="kpi-value" style={{ color: 'var(--color-expense)' }}>
                 {formatCurrency(totalExpense)}
               </h3>
             </div>
-            <div style={{
-              width: '44px', height: '44px', borderRadius: '12px', background: 'var(--color-expense-glow)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-expense)'
-            }}>
-              <ArrowDownRight size={24} />
+            <div className="kpi-icon-box" style={{ background: 'var(--color-expense-glow)', color: 'var(--color-expense)' }}>
+              <ArrowDownRight size={20} />
             </div>
           </div>
-          <div style={{ fontSize: '0.8rem', color: 'var(--color-expense)', marginTop: '1rem', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-            <TrendingDown size={14} /> Total outgoings
+          <div style={{ fontSize: '0.75rem', color: 'var(--color-expense)', marginTop: '0.85rem', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+            <TrendingDown size={13} /> Total outgoings
           </div>
         </div>
 
         {/* Budget Meter */}
-        <div className="glass-card" style={{ padding: '1.5rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <div>
-              <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Monthly Budget</span>
-              <h3 style={{ fontSize: '1.4rem', fontWeight: 800, marginTop: '0.3rem', color: 'var(--text-main)' }}>
+        <div className="glass-card kpi-card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+            <div style={{ minWidth: 0 }}>
+              <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Monthly Budget</span>
+              <h3 className="kpi-value" style={{ color: 'var(--text-main)' }}>
                 {formatCurrency(monthlyBudget)}
               </h3>
             </div>
@@ -824,7 +857,7 @@ const handleDeleteTransaction = (id) => {
                 const b = prompt('Set Monthly Budget Limit:', monthlyBudget);
                 if (b && !isNaN(b)) updateMonthlyBudget(Number(b));
               }}
-              style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
+              style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', flexShrink: 0 }}
               title="Edit Budget"
             >
               <Sliders size={18} />
@@ -852,32 +885,32 @@ const handleDeleteTransaction = (id) => {
       </div>
 
       {/* Main Grid: Transactions & Category Analytics */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12, 1fr)', gap: '1.5rem' }}>
+      <div className="main-grid">
         
         {/* Left Column: Transaction List (8 Columns) */}
-        <div className="glass-card" style={{ gridColumn: 'span 12 / span 12', lgGridColumn: 'span 8 / span 8', padding: '1.5rem' }}>
+        <div className="glass-card main-col-left">
           
           {/* Controls Bar */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
+          <div className="tx-controls-bar">
             <div>
               <h3 style={{ fontSize: '1.15rem', fontWeight: 700 }}>Recent Transactions</h3>
               <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{filteredTransactions.length} records found</p>
             </div>
 
-            <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', flex: 1, justifyContent: 'flex-end' }}>
+            <div className="tx-filters">
               {/* Search Bar */}
-              <div style={{ position: 'relative', minWidth: '180px' }}>
+              <div className="tx-search-wrap">
                 <Search size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-dim)' }} />
                 <input
                   type="text" className="glass-input" placeholder="Search..."
-                  style={{ paddingLeft: '2.2rem', fontSize: '0.85rem', padding: '0.5rem 0.75rem 0.5rem 2.2rem' }}
+                  style={{ fontSize: '0.85rem', padding: '0.5rem 0.75rem 0.5rem 2.2rem' }}
                   value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
                 />
               </div>
 
               {/* Type Filter */}
               <select
-                className="glass-input" style={{ width: 'auto', fontSize: '0.85rem', padding: '0.5rem 0.75rem' }}
+                className="glass-input tx-select"
                 value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}
               >
                 <option value="all">All Types</option>
@@ -887,7 +920,7 @@ const handleDeleteTransaction = (id) => {
 
               {/* Category Filter */}
               <select
-                className="glass-input" style={{ width: 'auto', fontSize: '0.85rem', padding: '0.5rem 0.75rem' }}
+                className="glass-input tx-select"
                 value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}
               >
                 <option value="all">All Categories</option>
@@ -911,25 +944,20 @@ const handleDeleteTransaction = (id) => {
                 const isIncome = tx.type === 'income';
 
                 return (
-                  <div key={tx.id} style={{
-                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                    padding: '0.9rem 1.1rem', borderRadius: 'var(--radius-md)',
-                    background: 'var(--bg-input)', border: '1px solid var(--border-light)',
-                    transition: 'all 0.2s ease'
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                  <div key={tx.id} className="tx-item">
+                    <div className="tx-item-left">
                       <div style={{
-                        width: '40px', height: '40px', borderRadius: '12px',
+                        width: '38px', height: '38px', borderRadius: '12px', flexShrink: 0,
                         background: isIncome ? 'var(--color-income-glow)' : 'var(--color-expense-glow)',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.2rem'
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.15rem'
                       }}>
                         {catMeta.icon}
                       </div>
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: '0.95rem', color: 'var(--text-main)' }}>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div className="tx-item-note">
                           {tx.note || tx.category}
                         </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                        <div className="tx-item-meta">
                           <span>{tx.category}</span>
                           <span>•</span>
                           <span>{tx.date}</span>
@@ -937,17 +965,17 @@ const handleDeleteTransaction = (id) => {
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem' }}>
+                    <div className="tx-item-right">
                       <div style={{
-                        fontWeight: 700, fontSize: '1.05rem',
+                        fontWeight: 700, fontSize: '0.98rem',
                         color: isIncome ? 'var(--color-income)' : 'var(--color-expense)',
-                        textAlign: 'right'
+                        textAlign: 'right', whiteSpace: 'nowrap'
                       }}>
                         {isIncome ? '+' : '-'}{formatCurrency(tx.amount)}
                       </div>
                       <button
                         onClick={() => handleDeleteTransaction(tx.id)}
-                        className="btn-danger" style={{ padding: '0.35rem 0.6rem', fontSize: '0.75rem' }}
+                        className="btn-danger" style={{ padding: '0.35rem 0.55rem', fontSize: '0.75rem' }}
                         title="Delete Record"
                       >
                         <Trash2 size={14} />
@@ -961,7 +989,7 @@ const handleDeleteTransaction = (id) => {
         </div>
 
         {/* Right Column: Category Breakdown & Quick Actions (4 Columns) */}
-        <div style={{ gridColumn: 'span 12 / span 12', lgGridColumn: 'span 4 / span 4', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+        <div className="main-col-right">
           
           {/* Category Distribution */}
           <div className="glass-card" style={{ padding: '1.5rem' }}>
@@ -1024,7 +1052,7 @@ const handleDeleteTransaction = (id) => {
           background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(8px)',
           display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '1rem'
         }}>
-          <div className="glass-card animate-fade-in" style={{ maxWidth: '460px', width: '100%', padding: '2rem' }}>
+          <div className="glass-card animate-fade-in modal-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
               <h3 style={{ fontSize: '1.3rem', fontWeight: 800 }}>Record Transaction</h3>
               <button onClick={() => setIsModalOpen(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '1.2rem', cursor: 'pointer' }}>✕</button>
@@ -1104,6 +1132,7 @@ const handleDeleteTransaction = (id) => {
           </div>
         </div>
       )}
+    </div>
     </div>
   );
 }
