@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import supabase from './supabaseClient';
 import {
   Wallet,
   TrendingUp,
@@ -36,6 +37,13 @@ const CATEGORIES = [
   { name: 'Other', icon: '📌', color: '#64748b' }
 ];
 
+const DEFAULT_ALEX_USER = {
+  username: 'alex',
+  password: 'password123',
+  securityQ: 'First Pet',
+  securityA: 'fluffy'
+};
+
 const INITIAL_TRANSACTIONS = [
   { id: '1', type: 'income', amount: 65000, category: 'Salary & Income', date: '2026-08-01', note: 'Monthly Salary Credit' },
   { id: '2', type: 'expense', amount: 18000, category: 'Rent & Housing', date: '2026-08-02', note: 'Apartment Rent' },
@@ -66,9 +74,7 @@ export default function App() {
 
   const [authMode, setAuthMode] = useState('login'); // 'login' | 'register' | 'forgot'
   const [usersStore, setUsersStore] = useState(() => {
-    return JSON.parse(localStorage.getItem('spendwise_registered_users')) || [
-      { username: 'alex', password: 'password123', securityQ: 'First Pet', securityA: 'fluffy' }
-    ];
+    return JSON.parse(localStorage.getItem('spendwise_registered_users')) || [DEFAULT_ALEX_USER];
   });
 
   // Auth Form Fields
@@ -80,9 +86,7 @@ export default function App() {
   const [authMsg, setAuthMsg] = useState({ type: '', text: '' });
 
   // App Data State
-  const [transactions, setTransactions] = useState(() => {
-    return JSON.parse(localStorage.getItem('spendwise_transactions')) || INITIAL_TRANSACTIONS;
-  });
+  const [transactions, setTransactions] = useState([]);
 
   const [monthlyBudget, setMonthlyBudget] = useState(() => {
     return Number(localStorage.getItem('spendwise_budget')) || 40000;
@@ -99,16 +103,87 @@ export default function App() {
   const [txAmount, setTxAmount] = useState('');
   const [txCategory, setTxCategory] = useState('Food & Dining');
   const [txDate, setTxDate] = useState(new Date().toISOString().split('T')[0]);
+  const [txTime, setTxTime] = useState('');
   const [txNote, setTxNote] = useState('');
 
-  // Save to LocalStorage
-  useEffect(() => {
-    localStorage.setItem('spendwise_transactions', JSON.stringify(transactions));
-  }, [transactions]);
+  // Additional UI states
+  const [useCurrentTime, setUseCurrentTime] = useState(true);
+  const [undoInfo, setUndoInfo] = useState(null);
+  const [dbError, setDbError] = useState('');
+
+  const fetchAppData = useCallback(async () => {
+    const [txRes, settingsRes] = await Promise.all([
+      supabase
+        .from('transactions')
+        .select('*')
+        .order('date', { ascending: false }),
+      supabase
+        .from('app_settings')
+        .select('monthly_budget')
+        .eq('id', 'alex')
+        .maybeSingle()
+    ]);
+
+    if (txRes.error) {
+      console.error('Error fetching transactions:', txRes.error);
+      setDbError(txRes.error.message);
+    } else {
+      setDbError('');
+      setTransactions(txRes.data || []);
+    }
+
+    if (settingsRes.error) {
+      console.error('Error fetching settings:', settingsRes.error);
+    } else if (settingsRes.data && settingsRes.data.monthly_budget != null) {
+      const syncedBudget = Number(settingsRes.data.monthly_budget);
+      if (!isNaN(syncedBudget) && syncedBudget > 0) {
+        setMonthlyBudget(syncedBudget);
+        localStorage.setItem('spendwise_budget', String(syncedBudget));
+      }
+    }
+  }, []);
 
   useEffect(() => {
-    localStorage.setItem('spendwise_budget', monthlyBudget.toString());
-  }, [monthlyBudget]);
+    fetchAppData();
+
+    const handleFocus = () => {
+      fetchAppData();
+    };
+    window.addEventListener('focus', handleFocus);
+
+    // Real-time sync across open browsers/tabs
+    const channel = supabase
+      .channel('spendwise-sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions' }, () => {
+        fetchAppData();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, () => {
+        fetchAppData();
+      })
+      .subscribe();
+
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      supabase.removeChannel(channel);
+    };
+  }, [fetchAppData, currentUser]);
+
+  const updateMonthlyBudget = async (newBudget) => {
+    const numericBudget = Number(newBudget);
+    if (!numericBudget || isNaN(numericBudget) || numericBudget <= 0) return;
+    setMonthlyBudget(numericBudget);
+    localStorage.setItem('spendwise_budget', String(numericBudget));
+
+    const { error } = await supabase
+      .from('app_settings')
+      .upsert(
+        { id: 'alex', monthly_budget: numericBudget, updated_at: new Date().toISOString() },
+        { onConflict: 'id' }
+      );
+    if (error) {
+      console.error('Error saving budget:', error);
+    }
+  };
 
   useEffect(() => {
     localStorage.setItem('spendwise_registered_users', JSON.stringify(usersStore));
@@ -159,7 +234,7 @@ export default function App() {
     setAuthMsg({ type: '', text: '' });
 
     const user = usersStore.find(
-      (u) => u.username.toLowerCase() === authUsername.toLowerCase() && u.password === authPassword
+      (u) => u.username.toLowerCase() === authUsername.trim().toLowerCase() && u.password === authPassword
     );
 
     if (user) {
@@ -168,6 +243,13 @@ export default function App() {
     } else {
       setAuthMsg({ type: 'error', text: 'Invalid username or password credentials.' });
     }
+  };
+
+  const handleAlexQuickLogin = () => {
+    const alexUser =
+      usersStore.find((u) => u.username.toLowerCase() === 'alex') || DEFAULT_ALEX_USER;
+    setCurrentUser(alexUser);
+    setAuthMsg({ type: 'success', text: 'Logged in as alex!' });
   };
 
   const handleForgotPassword = (e) => {
@@ -202,28 +284,113 @@ export default function App() {
     setAuthPassword('');
   };
 
-  // Add Transaction
-  const handleAddTransaction = (e) => {
+  const handleAddTransaction = async (e) => {
     e.preventDefault();
     if (!txAmount || Number(txAmount) <= 0) return;
+
+    // Determine timestamp
+    let timestamp = txDate;
+    if (!useCurrentTime && txTime) {
+      // Combine date and time into ISO string
+      timestamp = `${txDate}T${txTime}`;
+    }
 
     const newTx = {
       id: Date.now().toString(),
       type: txType,
       amount: parseFloat(txAmount),
       category: txCategory,
-      date: txDate,
-      note: txNote || txCategory
+      date: timestamp,
+      note: txNote || txCategory,
     };
 
+    // Optimistically update UI
     setTransactions([newTx, ...transactions]);
+
+    // Persist to Supabase
+    const { error } = await supabase.from('transactions').insert([newTx]);
+    if (error) {
+      console.error('Error inserting transaction:', error);
+      setDbError(error.message);
+    } else {
+      setDbError('');
+    }
+
     setIsModalOpen(false);
     setTxAmount('');
     setTxNote('');
+    // Reset date/time to defaults
+    setTxDate(new Date().toISOString().split('T')[0]);
+    setTxTime('');
+    setUseCurrentTime(true);
   };
 
-  const handleDeleteTransaction = (id) => {
-    setTransactions(transactions.filter((t) => t.id !== id));
+  const exportCSV = () => {
+  if (!transactions.length) return;
+  const headers = ['id','type','amount','category','date','note'];
+  const rows = transactions.map(tx => headers.map(h => `"${tx[h] ?? ''}"`).join(','));
+  const csv = [headers.join(','), ...rows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'transactions.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+};
+
+const undoDelete = () => {
+  if (!undoInfo?.tx) return;
+  const tx = undoInfo.tx;
+  supabase.from('transactions').insert([tx]).then(({ error }) => {
+    if (error) console.error('Undo insert error:', error);
+  });
+  setTransactions([tx, ...transactions]);
+  setUndoInfo(null);
+};
+
+const handleDeleteTransaction = (id) => {
+  const tx = transactions.find(t => t.id === id);
+  if (!tx) return;
+  // Optimistically remove from UI
+  setTransactions(transactions.filter(t => t.id !== id));
+  // Show undo toast info
+  setUndoInfo({ tx });
+  // Delete from Supabase
+  supabase.from('transactions').delete().eq('id', id).then(({ error }) => {
+    if (error) console.error('Delete error:', error);
+  });
+  // Clear undo after 5 seconds
+  setTimeout(() => setUndoInfo(null), 5000);
+};
+
+
+
+  const handleRestoreDemoRecords = async () => {
+    setTransactions(INITIAL_TRANSACTIONS);
+    const { error: deleteErr } = await supabase.from('transactions').delete().neq('id', '');
+    if (deleteErr) {
+      console.error('Error clearing before demo restore:', deleteErr);
+    }
+    const { error } = await supabase.from('transactions').upsert(INITIAL_TRANSACTIONS, { onConflict: 'id' });
+    if (error) {
+      console.error('Error restoring demo records:', error);
+      setDbError(error.message);
+    } else {
+      setDbError('');
+    }
+  };
+
+  const handleClearAllTransactions = async () => {
+    if (!confirm('Are you sure you want to clear all transaction records?')) return;
+    setTransactions([]);
+    const { error } = await supabase.from('transactions').delete().neq('id', '');
+    if (error) {
+      console.error('Error clearing transactions:', error);
+      setDbError(error.message);
+    } else {
+      setDbError('');
+    }
   };
 
   // Computed Financial Aggregates
@@ -383,6 +550,16 @@ export default function App() {
               <button type="submit" className="btn-primary" style={{ marginTop: '0.5rem', width: '100%' }}>
                 <UserCheck size={18} /> Login to Dashboard
               </button>
+              <div style={{ display: 'flex', justifyContent: 'center', marginTop: '0.25rem' }}>
+                <button
+                  type="button"
+                  onClick={handleAlexQuickLogin}
+                  className="btn-secondary"
+                  style={{ fontSize: '0.78rem', padding: '0.35rem 0.85rem' }}
+                >
+                  alex login
+                </button>
+              </div>
             </form>
           )}
 
@@ -501,12 +678,26 @@ export default function App() {
           <button onClick={() => setIsModalOpen(true)} className="btn-primary">
             <Plus size={18} /> Add Record
           </button>
-
+          <button onClick={exportCSV} className="btn-secondary" title="Export all transactions as CSV">
+            Export CSV
+          </button>
           <button onClick={handleLogout} className="btn-secondary" title="Logout">
             <LogOut size={16} /> <span style={{ fontSize: '0.85rem' }}>Logout</span>
           </button>
         </div>
       </header>
+
+      {/* Database Sync Warning if Supabase tables are missing */}
+      {dbError && (
+        <div className="animate-fade-in" style={{
+          padding: '0.85rem 1.25rem', borderRadius: 'var(--radius-md)', marginBottom: '1.25rem',
+          background: 'var(--color-expense-glow)', border: '1px solid rgba(244, 63, 94, 0.4)',
+          color: 'var(--color-expense)', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '0.6rem'
+        }}>
+          <AlertTriangle size={18} />
+          <span>Database sync error: {dbError}</span>
+        </div>
+      )}
 
       {/* Budget Alert Notice if Triggered */}
       {isBudgetWarning && (
@@ -537,7 +728,7 @@ export default function App() {
           <button
             onClick={() => {
               const newB = prompt('Update Monthly Budget Threshold:', monthlyBudget);
-              if (newB && !isNaN(newB)) setMonthlyBudget(Number(newB));
+              if (newB && !isNaN(newB)) updateMonthlyBudget(Number(newB));
             }}
             className="btn-secondary" style={{ fontSize: '0.8rem', padding: '0.4rem 0.8rem', whiteSpace: 'nowrap' }}
           >
@@ -547,6 +738,12 @@ export default function App() {
       )}
 
       {/* Financial Summary Cards Grid */}
+{undoInfo && (
+  <div className="glass-card" style={{ marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+    <span>Transaction deleted.</span>
+    <button onClick={undoDelete} className="btn-primary" style={{ marginLeft: 'auto' }}>Undo</button>
+  </div>
+)}
       <div style={{
         display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1.25rem', marginBottom: '2rem'
       }}>
@@ -625,7 +822,7 @@ export default function App() {
             <button
               onClick={() => {
                 const b = prompt('Set Monthly Budget Limit:', monthlyBudget);
-                if (b && !isNaN(b)) setMonthlyBudget(Number(b));
+                if (b && !isNaN(b)) updateMonthlyBudget(Number(b));
               }}
               style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
               title="Edit Budget"
@@ -802,18 +999,14 @@ export default function App() {
             <h3 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '1rem' }}>System Controls</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
               <button
-                onClick={() => setTransactions(INITIAL_TRANSACTIONS)}
+                onClick={handleRestoreDemoRecords}
                 className="btn-secondary" style={{ width: '100%', justifyContent: 'center' }}
               >
                 <RefreshCw size={16} /> Restore Sample Demo Records
               </button>
               
               <button
-                onClick={() => {
-                  if (confirm('Are you sure you want to clear all transaction records?')) {
-                    setTransactions([]);
-                  }
-                }}
+                onClick={handleClearAllTransactions}
                 className="btn-danger" style={{ width: '100%', justifyContent: 'center', fontSize: '0.85rem' }}
               >
                 <Trash2 size={16} /> Clear All Transactions
